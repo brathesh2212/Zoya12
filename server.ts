@@ -51,6 +51,35 @@ import {
 const app = express();
 app.use(express.json({ limit: '10mb' }));
 
+// Allow configured cross-origin frontends (e.g., Vercel frontend pointing to hosted backend)
+const extraOrigins = (process.env['ALLOWED_ORIGINS'] || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+const allowedOrigins = new Set<string>([
+  'https://zoyaaiassistant.vercel.app',
+  ...extraOrigins,
+]);
+
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (
+    origin &&
+    (allowedOrigins.has(origin) ||
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
+  ) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
+
 // Helper to resolve current authenticated user's profile row
 async function resolveUserProfile(req: AuthRequest) {
   const uid = req.user!.uid;

@@ -6,6 +6,7 @@ import {
   signOut,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { apiUrl } from './api.ts';
 
 const SESSION_KEY = 'zoya_session_token';
 
@@ -20,7 +21,7 @@ export async function logOut() {
   try {
     const token = localStorage.getItem(SESSION_KEY);
     if (token) {
-      fetch('/api/auth/logout', {
+      fetch(apiUrl('/api/auth/logout'), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       }).catch(() => {});
@@ -59,5 +60,5 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(input, { ...init, headers });
+  return fetch(apiUrl(input), { ...init, headers });
 }

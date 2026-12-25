@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { auth, authFetch, logOut, signInWithGoogle } from './lib/firebase.ts';
 import { fetchSessionUser, getStoredSessionToken } from './lib/authClient.ts';
+import { parseJsonSafe } from './lib/api.ts';
 import type { AppRoute, BootstrapPayload } from './lib/types.ts';
 import { LandingView } from './components/LandingView.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
@@ -89,7 +90,10 @@ export default function App() {
     setDataError(null);
     try {
       const res = await authFetch('/api/bootstrap');
-      const json = await res.json();
+      const json = await parseJsonSafe<BootstrapPayload & { error?: string }>(
+        res,
+        'Could not load ZOYA workspace.',
+      );
       if (!res.ok) {
         if (res.status === 401) {
           await logOut();
@@ -97,7 +101,7 @@ export default function App() {
         }
         throw new Error(json.error || 'Could not load ZOYA workspace.');
       }
-      setBootstrap(json as BootstrapPayload);
+      setBootstrap(json);
     } catch (err) {
       setDataError(err instanceof Error ? err.message : 'Workspace failed to load.');
     } finally {
@@ -179,7 +183,10 @@ export default function App() {
         method: 'POST',
         body: JSON.stringify({ action, parameters, rawInput, confirmed }),
       });
-      const json = await res.json();
+      const json = await parseJsonSafe<{ command?: { resultMessage?: string }; error?: string }>(
+        res,
+        'Failed to queue command.',
+      );
       if (!res.ok) throw new Error(json.error || 'Failed to queue command.');
       await loadBootstrap();
       showToast(json.command?.resultMessage || 'Command queued.');

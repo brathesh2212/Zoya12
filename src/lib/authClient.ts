@@ -1,4 +1,5 @@
 import { auth } from './firebase.ts';
+import { apiUrl, parseJsonSafe } from './api.ts';
 
 const SESSION_KEY = 'zoya_session_token';
 
@@ -34,12 +35,15 @@ export async function emailSignup(params: {
   email: string;
   password: string;
 }): Promise<{ token: string; user: LocalSessionUser }> {
-  const res = await fetch('/api/auth/signup', {
+  const res = await fetch(apiUrl('/api/auth/signup'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const data = await res.json();
+  const data = await parseJsonSafe<{ token: string; user: LocalSessionUser; error?: string }>(
+    res,
+    'Could not create account.',
+  );
   if (!res.ok) {
     throw new Error(data.error || 'Could not create account.');
   }
@@ -51,12 +55,15 @@ export async function emailLogin(params: {
   email: string;
   password: string;
 }): Promise<{ token: string; user: LocalSessionUser }> {
-  const res = await fetch('/api/auth/login', {
+  const res = await fetch(apiUrl('/api/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const data = await res.json();
+  const data = await parseJsonSafe<{ token: string; user: LocalSessionUser; error?: string }>(
+    res,
+    'Could not sign in.',
+  );
   if (!res.ok) {
     throw new Error(data.error || 'Could not sign in.');
   }
@@ -68,14 +75,14 @@ export async function fetchSessionUser(): Promise<LocalSessionUser | null> {
   const token = getStoredSessionToken();
   if (!token) return null;
   try {
-    const res = await fetch('/api/auth/me', {
+    const res = await fetch(apiUrl('/api/auth/me'), {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) {
       setStoredSessionToken(null);
       return null;
     }
-    const data = await res.json();
+    const data = await parseJsonSafe<{ user?: LocalSessionUser }>(res, 'Session check failed.');
     return data.user ?? null;
   } catch {
     return null;
@@ -85,7 +92,7 @@ export async function fetchSessionUser(): Promise<LocalSessionUser | null> {
 export async function clearAllAuth(): Promise<void> {
   const token = getStoredSessionToken();
   if (token) {
-    fetch('/api/auth/logout', {
+    fetch(apiUrl('/api/auth/logout'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
     }).catch(() => {});

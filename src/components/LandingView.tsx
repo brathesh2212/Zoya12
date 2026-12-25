@@ -18,6 +18,7 @@ import {
   VOICE_LIBRARY,
 } from '../shared/catalog.ts';
 import { playBase64Wav, stopSpeaking } from '../lib/audio.ts';
+import { apiUrl, parseJsonSafe } from '../lib/api.ts';
 
 interface LandingViewProps {
   theme: 'dark' | 'light';
@@ -49,12 +50,15 @@ export function LandingView({
     setTtsError(null);
     setPlayingVoiceId(voiceId);
     try {
-      const res = await fetch('/api/tts/public-preview', {
+      const res = await fetch(apiUrl('/api/tts/public-preview'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ voiceId, language: 'en-IN' }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafe<{ data: string; mimeType?: string; error?: string }>(
+        res,
+        'Voice preview failed.',
+      );
       if (!res.ok) {
         throw new Error(data.error || 'Voice preview failed.');
       }
@@ -162,7 +166,7 @@ export function LandingView({
               </button>
 
               <a
-                href="/api/android-project/download"
+                href={apiUrl('/api/android-project/download')}
                 className="px-5 py-3 rounded-lg glass-surface text-slate-800 dark:text-slate-100 hover:border-indigo-500/40 font-medium text-sm transition-colors flex items-center gap-2 whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />
@@ -411,7 +415,7 @@ export function LandingView({
 
             <div className="pt-2">
               <a
-                href="/api/android-project/download"
+                href={apiUrl('/api/android-project/download')}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-colors whitespace-nowrap"
               >
                 <Download className="w-4 h-4" />

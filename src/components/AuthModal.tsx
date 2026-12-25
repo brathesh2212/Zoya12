@@ -179,9 +179,21 @@ export function AuthModal({
           </label>
 
           {(error || googleError) && (
-            <p className="text-xs text-rose-600 dark:text-rose-400 leading-relaxed">
-              {error || googleError}
-            </p>
+            <div className="space-y-1.5 text-xs text-rose-600 dark:text-rose-400 leading-relaxed">
+              <p>{error || googleError}</p>
+              {mode === 'login' && error?.includes('Incorrect email or password') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('signup');
+                    setError(null);
+                  }}
+                  className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium cursor-pointer"
+                >
+                  New user? Tap here to create your account first
+                </button>
+              )}
+            </div>
           )}
 
           <button
