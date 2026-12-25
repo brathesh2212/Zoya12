@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #6366f1;
+  }
+}
+
+.glass-surface {
+  background-color: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.dark .glass-surface {
+  background-color: rgba(16, 21, 32, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-subtle {
+  background-color: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.dark .glass-subtle {
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.ambient-mesh {
+  background-image:
+    radial-gradient(at 15% 10%, rgba(99, 102, 241, 0.07) 0px, transparent 48%),
+    radial-gradient(at 88% 82%, rgba(148, 163, 184, 0.12) 0px, transparent 46%);
+}
+
+.dark .ambient-mesh {
+  background-image:
+    radial-gradient(at 12% 8%, rgba(99, 102, 241, 0.11) 0px, transparent 50%),
+    radial-gradient(at 88% 85%, rgba(71, 85, 105, 0.14) 0px, transparent 50%);
+}
+
+@keyframes voiceWave {
+  0%, 100% { transform: scaleY(0.35); opacity: 0.65; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+.voice-bar {
+  animation: voiceWave 1.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-bar {
+    animation: none;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
