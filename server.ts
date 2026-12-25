@@ -190,8 +190,24 @@ app.post('/api/tts/public-preview', async (req, res) => {
   }
 });
 
+function isDbConfigured(): boolean {
+  return Boolean(
+    process.env['SQL_HOST'] &&
+      process.env['SQL_USER'] &&
+      process.env['SQL_PASSWORD'] &&
+      process.env['SQL_DB_NAME'],
+  );
+}
+
 // Email / Password Authentication (popup-free, works in every browser & iframe)
 app.post('/api/auth/signup', async (req, res) => {
+  if (!isDbConfigured()) {
+    res.status(503).json({
+      error:
+        'Database is not configured on this host yet. Open ZOYA via AI Studio Publish (auto-configured) or set SQL_HOST, SQL_USER, SQL_PASSWORD, and SQL_DB_NAME in Vercel Settings.',
+    });
+    return;
+  }
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
@@ -233,6 +249,13 @@ app.post('/api/auth/signup', async (req, res) => {
 });
 
 app.post('/api/auth/login', async (req, res) => {
+  if (!isDbConfigured()) {
+    res.status(503).json({
+      error:
+        'Database is not configured on this host yet. Open ZOYA via AI Studio Publish (auto-configured) or set SQL_HOST, SQL_USER, SQL_PASSWORD, and SQL_DB_NAME in Vercel Settings.',
+    });
+    return;
+  }
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
@@ -1150,7 +1173,11 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Fatal server startup error:', err);
-  process.exit(1);
-});
+export default app;
+
+if (!process.env['VERCEL']) {
+  startServer().catch((err) => {
+    console.error('Fatal server startup error:', err);
+    process.exit(1);
+  });
+}

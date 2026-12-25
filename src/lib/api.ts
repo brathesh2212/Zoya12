@@ -32,7 +32,7 @@ export async function parseJsonSafe<T = Record<string, unknown>>(
       text.trimStart().startsWith('<html'))
   ) {
     throw new Error(
-      'Backend API (/api) is not running on this Vercel URL. Open ZOYA on its published AI Studio URL, or set VITE_API_BASE_URL to your live backend server.',
+      'ZOYA server API is not deployed on this URL yet. Push this update to Vercel with SQL_* and GEMINI_API_KEY env vars, or open ZOYA from AI Studio.',
     );
   }
 
