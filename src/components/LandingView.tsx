@@ -158,7 +158,7 @@ export function LandingView({
                 ) : (
                   <ArrowRight className="w-4 h-4" />
                 )}
-                Continue with Google
+                Get started — Sign in
               </button>
 
               <a

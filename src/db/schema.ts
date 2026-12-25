@@ -162,3 +162,25 @@ export const adminAuditLogs = pgTable('admin_audit_logs', {
   detailsJson: jsonb('details_json').notNull().default({}),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
+
+export const authCredentials = pgTable('auth_credentials', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => profiles.id, { onDelete: 'cascade' })
+    .notNull()
+    .unique(),
+  email: text('email').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const userSessions = pgTable('user_sessions', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id')
+    .references(() => profiles.id, { onDelete: 'cascade' })
+    .notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});

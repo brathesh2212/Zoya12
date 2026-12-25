@@ -42,6 +42,11 @@ import {
   transcribeAudioClip,
 } from './server/gemini.ts';
 import { buildAndroidCompanionZip } from './server/androidZip.ts';
+import {
+  loginWithEmailPassword,
+  revokeSessionToken,
+  signupWithEmailPassword,
+} from './server/auth.ts';
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
@@ -52,7 +57,8 @@ async function resolveUserProfile(req: AuthRequest) {
   const email = req.user!.email || '';
   const name = typeof req.user!.name === 'string' ? req.user!.name : null;
   const picture = typeof req.user!.picture === 'string' ? req.user!.picture : null;
-  return syncProfile(uid, email, name, picture);
+  const emailVerified = Boolean(req.user!.email_verified);
+  return syncProfile(uid, email, name, picture, emailVerified);
 }
 
 // Middleware to verify equal Two-Creator Super Admin access server-side
@@ -60,11 +66,12 @@ async function requireSuperAdmin(req: AuthRequest, res: Response, next: NextFunc
   try {
     const uid = req.user?.uid;
     const email = req.user?.email || '';
+    const emailVerified = Boolean(req.user?.email_verified);
     if (!uid) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
-    const admin = await getAdminRecordForUser(uid, email);
+    const admin = await getAdminRecordForUser(uid, email, emailVerified);
     if (!admin) {
       res.status(403).json({
         error: 'Access restricted to official ZOYA creators (Rathesh B & Palpandian I).',
@@ -154,11 +161,115 @@ app.post('/api/tts/public-preview', async (req, res) => {
   }
 });
 
+// Email / Password Authentication (popup-free, works in every browser & iframe)
+app.post('/api/auth/signup', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const displayName = String(req.body?.displayName || '').trim();
+
+    if (!email || !email.includes('@')) {
+      res.status(400).json({ error: 'Please enter a valid email address.' });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      return;
+    }
+
+    const { token, profile } = await signupWithEmailPassword({
+      email,
+      password,
+      displayName,
+    });
+    res.json({
+      token,
+      user: {
+        uid: profile.uid,
+        email: profile.email,
+        displayName: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'ACCOUNT_EXISTS') {
+      res.status(409).json({
+        error: 'An account with this email already exists. Try signing in instead.',
+      });
+      return;
+    }
+    console.error('Email signup failed:', error);
+    res.status(500).json({ error: 'Could not create account. Please try again.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+
+    const { token, profile } = await loginWithEmailPassword({ email, password });
+    res.json({
+      token,
+      user: {
+        uid: profile.uid,
+        email: profile.email,
+        displayName: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'INVALID_CREDENTIALS') {
+      res.status(401).json({ error: 'Incorrect email or password.' });
+      return;
+    }
+    console.error('Email login failed:', error);
+    res.status(500).json({ error: 'Unable to sign in. Please try again.' });
+  }
+});
+
+app.get('/api/auth/me', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const profile = await resolveUserProfile(req);
+    res.json({
+      user: {
+        uid: profile.uid,
+        email: profile.email,
+        displayName: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+      },
+    });
+  } catch {
+    res.status(401).json({ error: 'Session is not valid.' });
+  }
+});
+
+app.post('/api/auth/logout', async (req, res) => {
+  try {
+    const header = req.headers.authorization;
+    if (header && header.startsWith('Bearer ')) {
+      await revokeSessionToken(header.slice('Bearer '.length).trim());
+    }
+    res.json({ ok: true });
+  } catch {
+    res.json({ ok: true });
+  }
+});
+
 // Authenticated bootstrap
 app.get('/api/bootstrap', requireAuth, async (req: AuthRequest, res) => {
   try {
     const profile = await resolveUserProfile(req);
-    const data = await getUserBootstrap(profile.id, req.user!.uid, req.user!.email || '');
+    const data = await getUserBootstrap(
+      profile.id,
+      req.user!.uid,
+      req.user!.email || '',
+      Boolean(req.user!.email_verified),
+    );
     res.json(data);
   } catch (error) {
     console.error('Bootstrap failed:', error);

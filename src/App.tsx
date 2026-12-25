@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   AudioLines,
   History,
@@ -19,8 +19,10 @@ import {
   X,
 } from 'lucide-react';
 import { auth, authFetch, logOut, signInWithGoogle } from './lib/firebase.ts';
+import { fetchSessionUser, getStoredSessionToken } from './lib/authClient.ts';
 import type { AppRoute, BootstrapPayload } from './lib/types.ts';
 import { LandingView } from './components/LandingView.tsx';
+import { AuthModal } from './components/AuthModal.tsx';
 import { OverviewView } from './components/OverviewView.tsx';
 import { ChatView } from './components/ChatView.tsx';
 import { VoiceAssistantView } from './components/VoiceAssistantView.tsx';
@@ -31,11 +33,27 @@ import { HistoryView } from './components/HistoryView.tsx';
 import { AdminView } from './components/AdminView.tsx';
 import { SettingsAboutView } from './components/SettingsAboutView.tsx';
 
+function friendlyGoogleAuthError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+  if (code === 'auth/popup-blocked') {
+    return 'Google popup was blocked by the browser. Please use Email & Password above for instant login.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Google Sign-In is not enabled for this preview domain. Please use Email & Password above — it works right away.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Sign-in window closed. Use Email & Password above for quick login without popups.';
+  }
+  return 'Google sign-in could not complete in this window. Please use Email & Password above.';
+}
+
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
+  const [hasSession, setHasSession] = useState(false);
   const [authReady, setAuthReady] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
 
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null);
   const [loadingData, setLoadingData] = useState(false);
@@ -73,6 +91,10 @@ export default function App() {
       const res = await authFetch('/api/bootstrap');
       const json = await res.json();
       if (!res.ok) {
+        if (res.status === 401) {
+          await logOut();
+          return;
+        }
         throw new Error(json.error || 'Could not load ZOYA workspace.');
       }
       setBootstrap(json as BootstrapPayload);
@@ -83,30 +105,61 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-      if (nextUser) {
+  const resolveAuthState = useCallback(async () => {
+    const localToken = getStoredSessionToken();
+    if (localToken) {
+      const sessionUser = await fetchSessionUser();
+      if (sessionUser) {
+        setHasSession(true);
+        setAuthReady(true);
+        setAuthModalOpen(false);
         loadBootstrap();
-      } else {
-        setBootstrap(null);
+        return;
       }
-    });
-    return () => unsubscribe();
+    }
+
+    const fbUser = auth.currentUser;
+    if (fbUser) {
+      setHasSession(true);
+      setAuthReady(true);
+      setAuthModalOpen(false);
+      loadBootstrap();
+    } else {
+      setHasSession(false);
+      setBootstrap(null);
+      setAuthReady(true);
+    }
   }, [loadBootstrap]);
 
-  const handleSignIn = async () => {
-    setSigningIn(true);
-    setAuthError(null);
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, () => {
+      resolveAuthState();
+    });
+    const onLocalChange = () => {
+      resolveAuthState();
+    };
+    window.addEventListener('zoya-auth-changed', onLocalChange);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('zoya-auth-changed', onLocalChange);
+    };
+  }, [resolveAuthState]);
+
+  const handleOpenAuth = async () => {
+    setGoogleError(null);
+    setAuthModalOpen(true);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setGoogleBusy(true);
+    setGoogleError(null);
     try {
       await signInWithGoogle();
+      setAuthModalOpen(false);
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Google sign-in was cancelled or blocked.',
-      );
+      setGoogleError(friendlyGoogleAuthError(err));
     } finally {
-      setSigningIn(false);
+      setGoogleBusy(false);
     }
   };
 
@@ -146,15 +199,28 @@ export default function App() {
     );
   }
 
-  if (!user) {
+  if (!hasSession) {
     return (
-      <LandingView
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-        onSignIn={handleSignIn}
-        signingIn={signingIn}
-        authError={authError}
-      />
+      <>
+        <LandingView
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onSignIn={handleOpenAuth}
+          signingIn={false}
+          authError={null}
+        />
+        <AuthModal
+          open={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          onSuccess={() => {
+            setAuthModalOpen(false);
+            resolveAuthState();
+          }}
+          onGoogleSignIn={handleGoogleSignIn}
+          googleBusy={googleBusy}
+          googleError={googleError}
+        />
+      </>
     );
   }
 

@@ -58,6 +58,7 @@ export async function syncProfile(
   email: string,
   displayName?: string | null,
   avatarUrl?: string | null,
+  emailVerified = false,
 ) {
   try {
     const safeEmail = (email || '').trim().toLowerCase();
@@ -91,9 +92,9 @@ export async function syncProfile(
       .values({ userId: profile.id })
       .onConflictDoNothing({ target: voicePreferences.userId });
 
-    // Bind UID automatically if signed-in email matches a seeded creator entry
+    // Only bind creator Super Admin UID when authenticated via verified Google/Firebase email
     await ensureCreatorRolesSeeded();
-    if (safeEmail) {
+    if (emailVerified && safeEmail) {
       await db
         .update(adminRoles)
         .set({ uid })
@@ -106,17 +107,23 @@ export async function syncProfile(
   }
 }
 
-export async function getAdminRecordForUser(uid: string, email: string) {
+export async function getAdminRecordForUser(
+  uid: string,
+  email: string,
+  emailVerified = false,
+) {
   try {
     await ensureCreatorRolesSeeded();
     const safeEmail = (email || '').trim().toLowerCase();
-    const rows = await db
-      .select()
-      .from(adminRoles)
-      .where(and(eq(adminRoles.isActive, true), eq(adminRoles.email, safeEmail)))
-      .limit(1);
 
-    if (rows[0]) return rows[0];
+    if (emailVerified && safeEmail) {
+      const rows = await db
+        .select()
+        .from(adminRoles)
+        .where(and(eq(adminRoles.isActive, true), eq(adminRoles.email, safeEmail)))
+        .limit(1);
+      if (rows[0]) return rows[0];
+    }
 
     const byUid = await db
       .select()
@@ -150,7 +157,12 @@ export async function logAdminAction(
   }
 }
 
-export async function getUserBootstrap(profileId: number, uid: string, email: string) {
+export async function getUserBootstrap(
+  profileId: number,
+  uid: string,
+  email: string,
+  emailVerified = false,
+) {
   try {
     const [profile] = await db.select().from(profiles).where(eq(profiles.id, profileId));
     const [settings] = await db
@@ -208,7 +220,7 @@ export async function getUserBootstrap(profileId: number, uid: string, email: st
       .orderBy(desc(conversations.updatedAt))
       .limit(30);
 
-    const adminRecord = await getAdminRecordForUser(uid, email);
+    const adminRecord = await getAdminRecordForUser(uid, email, emailVerified);
 
     return {
       profile,

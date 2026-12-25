@@ -7,21 +7,53 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+const SESSION_KEY = 'zoya_session_token';
+
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
-export const logOut = () => signOut(auth);
+
+export async function logOut() {
+  try {
+    const token = localStorage.getItem(SESSION_KEY);
+    if (token) {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+      localStorage.removeItem(SESSION_KEY);
+    }
+  } catch {
+    // Ignore storage issues
+  }
+  try {
+    await signOut(auth);
+  } catch {
+    // Ignore if signed in only with email/password
+  }
+  window.dispatchEvent(new Event('zoya-auth-changed'));
+}
 
 export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  await auth.authStateReady();
-  const user = auth.currentUser;
-  if (!user) {
-    throw new Error('Please sign in to continue.');
+  let token: string | null = null;
+  try {
+    token = localStorage.getItem(SESSION_KEY);
+  } catch {
+    token = null;
   }
-  const token = await user.getIdToken();
+
+  if (!token) {
+    await auth.authStateReady();
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error('Please sign in to continue.');
+    }
+    token = await user.getIdToken();
+  }
+
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${token}`);
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
